@@ -77,7 +77,7 @@ public class Shooter extends SubsystemBase {
 
   private final VelocityVoltage flyWheelVelocityVoltage = new VelocityVoltage(10);
   private final VelocityVoltage magazineVelocityVoltage = new VelocityVoltage(0);
-  private final MotionMagicVoltage turretOut = new MotionMagicVoltage(0);
+  private final PositionVoltage turretOut = new PositionVoltage(0);
 
   /** Shooter Subsystem. */
   public Shooter() {
@@ -162,9 +162,7 @@ public class Shooter extends SubsystemBase {
     targetTheta = (RobotContainer.getDrivetrain().getTargetTheta());
     targetDist = RobotContainer.getDrivetrain().getTargetDist();
 
-    m_Turret.setControl(turretOut.withPosition(MathUtil.clamp(turretSetpoint,kTurretSwitchReverseLimit,kTurretSwitchForwardLimit)).withFeedForward(getTurretFFCorrection() + getTurretGyroFFCorrection()));
-    m_FlywheelLeftLeader.setControl(flyWheelVelocityVoltage.withSlot(0));
-    m_Magazine.setControl(magazineVelocityVoltage.withSlot(0));
+    
     
     setTurretAngle(targetTheta,shooting);
 
@@ -173,6 +171,12 @@ public class Shooter extends SubsystemBase {
 
     fps.update(shooting,fuelPerSecondDebouncer.calculate(m_MagazineSensor.getIsDetected().getValue()));
     // isShootingByCurrent = currentDebouncer.calculate(Math.abs(m_Magazine.getStatorCurrent().getValueAsDouble()) > kMagazineJamThreshold);
+
+    m_Turret.setControl(turretOut.withPosition(MathUtil.clamp(turretSetpoint,kTurretSwitchReverseLimit,kTurretSwitchForwardLimit))
+    //.withFeedForward(getTurretFFCorrection() + getTurretGyroFFCorrection())
+    .withVelocity(getTurretTrackingRate()));
+    m_FlywheelLeftLeader.setControl(flyWheelVelocityVoltage.withSlot(0));
+    m_Magazine.setControl(magazineVelocityVoltage.withSlot(0));
   }
   
   private double lastTargetTheta = 0;
@@ -301,7 +305,7 @@ public class Shooter extends SubsystemBase {
  * @return velocity in m/s
  */
 private double getExitVelo(){
-      return MathUtil.clamp(-RobotContainer.getDrivetrain().getPolarVelocity().getX() * 2.2,-.5,10)
+      return MathUtil.clamp(-RobotContainer.getDrivetrain().getPolarVelocity().getX() * 2.5,-.5,10)
       + targetDist * 2 //1.88 Needs to be tuned //2
       +5.4;//5.425;//5.35
 }
@@ -310,7 +314,9 @@ private double getExitVelo(){
  * @return the angle needed to add ccw positive, radians
  */
 public double getTurretTangentOffset(){
-  return 2.5 * Math.atan2(RobotContainer.getDrivetrain().getPolarVelocity().getY(),getExitVelo()*Math.cos(Math.PI/3));
+  double vT = RobotContainer.getDrivetrain().getPolarVelocity().getY();
+  double vBallH = getExitVelo() * Math.cos(Math.PI / 3);
+  return kTurretLeadGain * Math.asin(MathUtil.clamp(vT / vBallH, -1, 1));
 }
 /**
  * turns the needed exit velocity in m/s to rps for motor control, added multiplier to account for slip
@@ -428,6 +434,30 @@ public void setTurretAngle(double angle,boolean tangentAdjust){
     m_FlywheelLeftLeader.getVelocity().isNear(flyWheelVelocityVoltage.Velocity ,kFlywheelRPSTolerance)
     && m_FlywheelLeftLeader.getVelocity().getValueAsDouble()>20;
   }
+
+  // Flip these if a test shows the turret turning the wrong way
+private static final double kStrafeSign = 1.0;
+private static final double kSpinSign   = -1.0;
+private static final double kMinTrackingDist = 0.5; // m, avoids divide-by-zero up close
+
+/**
+ * Rate the turret must turn to stay pointed at the target.
+ * @return turret velocity in rotations per second
+ */
+private double getTurretTrackingRate() {
+  var drivetrain = RobotContainer.getDrivetrain();
+
+  // Strafe part: sideways speed around the target / distance
+  double vTangential = drivetrain.getPolarVelocity().getY();       // m/s
+  double dist = Math.max(targetDist, kMinTrackingDist);           // m
+  double strafeRate = kStrafeSign * vTangential / dist;           // rad/s
+
+  // Spin part: undo the robot's rotation
+  double omega = drivetrain.getState().Speeds.omegaRadiansPerSecond; // rad/s
+  double spinRate = kSpinSign * omega;                            // rad/s
+
+  return (strafeRate + spinRate) / (2 * Math.PI);                 // rot/s
+}
 
   /**
    * Returns if the shooter is shooting based on the CANrange. If the shooter is on and this is false, there is a jam.

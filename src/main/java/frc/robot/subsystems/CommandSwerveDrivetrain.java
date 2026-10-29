@@ -341,7 +341,9 @@ public class CommandSwerveDrivetrain extends TunerSwerveDrivetrain implements Su
             }
 
 
-            this.setControl(request);}});
+            //this.setControl(request);
+            }});
+
     }
 
     /**
@@ -377,16 +379,14 @@ public class CommandSwerveDrivetrain extends TunerSwerveDrivetrain implements Su
  * @return angle in radians
  */
         public double getTargetTheta() {
-        Pose2d robotPose = getState().Pose;
+    Pose2d robotPose = getState().Pose;
+    Translation2d turretPos = robotPose.getTranslation().plus(
+        Constants.VisionConstants.kRobotToTurretTranslation.rotateBy(robotPose.getRotation()));
 
-        Translation2d toTarget =
-            targetPos.minus(robotPose.getTranslation());
-
-        double targetAngle = toTarget.getAngle().getRadians();
-        double robotAngle  = robotPose.getRotation().getRadians();
-
-        return MathUtil.angleModulus(targetAngle - robotAngle);
-    }
+    Translation2d toTarget = targetPos.minus(turretPos);
+    return MathUtil.angleModulus(toTarget.getAngle().getRadians()
+                                 - robotPose.getRotation().getRadians());
+}
 
     public ChassisSpeeds getFieldOrientedSpeeds(){
         return ChassisSpeeds.fromRobotRelativeSpeeds(this.getState().Speeds,this.getState().Pose.getRotation());

@@ -131,6 +131,8 @@ public final class Constants {
     public static final double kTurretCorrectionkS =.05;
 
     public static final double kTurretGyroCorrection = .08;//.013
+
+    public static final double kTurretLeadGain = 1;
     
     public static final double kFlywheelPeakVoltage = 16;
     public static final double kTurretPeakVoltage = 16;
